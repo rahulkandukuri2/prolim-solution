@@ -73,6 +73,17 @@ def test_run_checks_statuses(tmp_path):
     assert "no such view" in results[3].message
 
 
+@pytest.mark.parametrize("severity, exit_code", [("error", 1), ("warn", 0)])
+def test_a_check_that_cannot_run_fails_at_its_severity(tmp_path, monkeypatch, capsys, severity, exit_code):
+    from ci_scraper import cli, quality
+
+    (tmp_path / "a.sql").write_text("-- severity: error\n-- description: a\nSELECT 1")
+    (tmp_path / "b.sql").write_text(f"-- severity: {severity}\n-- description: b\nSELECT 1")
+    monkeypatch.setattr(quality, "persist_results", lambda conn, results: None)
+    assert cli._run_checks(_Conn([], RuntimeError("no such view")), tmp_path) == exit_code
+    assert "2 checks: 1 passed, 0 warning(s), 0 failed, 1 could not run" in capsys.readouterr().out
+
+
 # ---- Google Play timestamps -------------------------------------------------------------
 
 def test_play_iso_converts_naive_local_time_to_utc():

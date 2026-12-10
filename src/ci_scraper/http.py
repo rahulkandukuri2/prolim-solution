@@ -22,6 +22,9 @@ class HttpClient:
     # of the latest request each host was given (possibly still in the future: a reserved slot).
     _host_last_request: dict[str, float] = {}
     _throttle_lock = threading.Lock()
+    # Hosts that ask for more time between requests than our own rate limit (e.g. an API's
+    # terms of use). Per host, so the other sites a source reads keep the usual limit.
+    _host_min_interval: dict[str, float] = {}
     # Per site: its rules; True = no robots.txt, all allowed; False = it refuses us (401/403);
     # a str = why robots.txt could not be read (5xx, network error), so nothing is fetched.
     _robots_cache: dict[str, Protego | bool | str] = {}
@@ -96,10 +99,17 @@ class HttpClient:
         with self._throttle_lock:
             now = time.monotonic()
             last = self._host_last_request.get(host)
-            start = now if last is None else max(now, last + self.rate_limit_seconds)
+            gap = max(self.rate_limit_seconds, self._host_min_interval.get(host, 0.0))
+            start = now if last is None else max(now, last + gap)
             self._host_last_request[host] = start
         if start > now:
             time.sleep(start - now)
+
+    @classmethod
+    def set_min_interval(cls, host: str, seconds: float) -> None:
+        """At least ``seconds`` between requests to ``host``, whatever a source's own rate limit."""
+        with cls._throttle_lock:
+            cls._host_min_interval[host] = max(seconds, cls._host_min_interval.get(host, 0.0))
 
     def throttle(self, host: str) -> None:
         """Rate-limit only; for libraries that make their own requests to ``host``."""

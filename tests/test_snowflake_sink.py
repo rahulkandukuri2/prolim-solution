@@ -227,3 +227,27 @@ def test_sf_enrich_calls_refresh_with_cost_guard(monkeypatch, capsys):
     assert cli.main(["sf-enrich", "--max-rows", "50", "--weeks", "4"]) == 0
     assert ("CALL ENRICHED.REFRESH(%s, %s)", (50, 4)) in calls
     assert "review_ai=5" in capsys.readouterr().out
+
+
+def test_sf_load_holds_the_client_lock_while_loading(monkeypatch, tmp_path):
+    """A run still writing its file must finish before the file is loaded."""
+    import ci_scraper.sinks.snowflake as sf
+    from ci_scraper import cli
+    from ci_scraper.state import LocalStateStore
+
+    (tmp_path / "out" / "acme").mkdir(parents=True)
+    state_dir = tmp_path / "state"
+    held = []
+
+    def backfill(sink, client_dir):
+        with pytest.raises(ScraperError, match="Another run"):
+            with LocalStateStore(state_dir).lock(client_dir.name, wait_seconds=0):
+                pass
+        held.append(client_dir.name)
+        return 0, 0, 0
+
+    monkeypatch.setattr(sf, "backfill_client_dir", backfill)
+    monkeypatch.setattr(cli, "_snowflake_sink", lambda: SnowflakeSink(FakeConn()))
+    assert cli.main(["--configs-dir", str(tmp_path / "configs"), "sf-load", "--client", "acme",
+                     "--out-dir", str(tmp_path / "out"), "--state-dir", str(state_dir)]) == 0
+    assert held == ["acme"]

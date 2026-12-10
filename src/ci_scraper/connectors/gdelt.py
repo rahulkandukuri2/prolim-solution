@@ -11,7 +11,8 @@ from ci_scraper.models import Record
 from ci_scraper.news import Article, NewsFilter, earliest, fetch_articles
 from ci_scraper.registry import register
 
-API = "https://api.gdeltproject.org/api/v2/doc/doc"
+API_HOST = "api.gdeltproject.org"
+API = f"https://{API_HOST}/api/v2/doc/doc"
 MIN_INTERVAL_SECONDS = 6.0   # GDELT asks for at most one request every 5 seconds
 MAX_SEEN = 2000
 
@@ -37,7 +38,8 @@ class GdeltNews(Connector):
             query += f" sourcecountry:{self.params['source_country']}"
         if self.params.get("source_lang"):
             query += f" sourcelang:{self.params['source_lang']}"
-        self.http.rate_limit_seconds = max(self.http.rate_limit_seconds, MIN_INTERVAL_SECONDS)
+        # Only for GDELT itself: the articles found are on other sites, read at the usual rate.
+        self.http.set_min_interval(API_HOST, MIN_INTERVAL_SECONDS)
         resp = self.http.get(API, params={
             "query": query,
             "mode": "artlist",

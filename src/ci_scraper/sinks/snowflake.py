@@ -156,7 +156,10 @@ class SnowflakeSink:
 
 
 def backfill_client_dir(sink: SnowflakeSink, client_dir: Path) -> tuple[int, int, int]:
-    """Load every finished run file under data/out/<client_id>/ plus its _runs.jsonl.
+    """Load every run file under data/out/<client_id>/ plus its _runs.jsonl.
+
+    Callers hold the client's state lock (cli._load_client_dir), so no run is still writing
+    one of the files.
 
     Sources already in RAW.RECORDS for a run are not loaded again: they were loaded by an
     earlier backfill or live by ``run --snowflake`` (which stages per-source files under

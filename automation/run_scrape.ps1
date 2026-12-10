@@ -16,8 +16,8 @@ One run at a time: if another run is still going (e.g. the daily task when the w
 starts), this one waits for it, up to -LockWaitMinutes, so the two never write the same
 state files or score the same rows twice.
 
-Exit code: 0 = all ok, 1 = a source, the Snowflake load or an error-level check failed,
-or another run did not finish in time; 2 = config or setup error.
+Exit code: 0 = all ok, 1 = a source, the Snowflake load or an error-level check failed (or
+could not run), or another run did not finish in time; 2 = config or setup error.
 #>
 param(
     [string]$Frequency = "daily",

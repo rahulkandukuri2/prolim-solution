@@ -163,16 +163,16 @@ def _run_checks(conn, checks_dir: Path) -> int:
         persist_results(conn, results)
     except Exception as e:  # noqa: BLE001 - reporting must not fail the checks
         logging.warning("Could not store check results in RAW.QUALITY_RESULTS: %s", e)
-    worst = 0
     for r in results:
         print(f"  {r.status:<5} {r.check.name:<40} {r.message}")
-        if r.status == "FAIL":
-            worst = 1
+    passed = sum(r.status == "PASS" for r in results)
     failed = sum(r.status == "FAIL" for r in results)
     warned = sum(r.status == "WARN" for r in results)
-    print(f"  {len(results)} checks: {len(results) - failed - warned} passed, "
-          f"{warned} warning(s), {failed} failed")
-    return worst
+    errored = [r for r in results if r.status == "ERROR"]
+    print(f"  {len(results)} checks: {passed} passed, {warned} warning(s), {failed} failed"
+          + (f", {len(errored)} could not run" if errored else ""))
+    # A check that could not run proves nothing, so it counts as failing at its own severity.
+    return int(failed > 0 or any(r.check.severity == "error" for r in errored))
 
 
 def cmd_sf_enrich(args) -> int:
@@ -254,9 +254,16 @@ def _sync_client_metadata(conn, cfg) -> tuple[int, int]:
     return n_comp, n_tax
 
 
-def cmd_sf_load(args) -> int:
+def _load_client_dir(sink, client_dir: Path, state: LocalStateStore) -> tuple[int, int, int]:
+    """backfill_client_dir, holding the client's lock: a run still writing its file would
+    otherwise be loaded with its last line cut off, and COPY would reject the file."""
     from ci_scraper.sinks.snowflake import backfill_client_dir
 
+    with state.lock(client_dir.name):
+        return backfill_client_dir(sink, client_dir)
+
+
+def cmd_sf_load(args) -> int:
     out = Path(args.out_dir)
     if args.all:
         dirs = sorted(d for d in out.iterdir() if d.is_dir())
@@ -264,12 +271,13 @@ def cmd_sf_load(args) -> int:
         dirs = [out / args.client]
     else:
         raise ScraperError("Pass --client <id> or --all")
+    state = LocalStateStore(args.state_dir)
     sink = _snowflake_sink()
     try:
         for d in dirs:
             if not d.is_dir():
                 raise ScraperError(f"No scraper output at {d}")
-            files, rows, runs = backfill_client_dir(sink, d)
+            files, rows, runs = _load_client_dir(sink, d, state)
             try:
                 cfg = load_config(find_client_config(d.name, args.configs_dir))
                 n_comp, n_tax = _sync_client_metadata(sink.conn, cfg)
@@ -309,7 +317,7 @@ def cmd_init_client(args) -> int:
 
 
 def cmd_pipeline(args) -> int:
-    from ci_scraper.sinks.snowflake import SnowflakeSink, backfill_client_dir
+    from ci_scraper.sinks.snowflake import SnowflakeSink
     from ci_scraper.snowflake_conn import connect
 
     configs = [load_config(p) for p in _config_paths(args)]
@@ -334,7 +342,7 @@ def cmd_pipeline(args) -> int:
             for cfg in configs:
                 client_dir = Path(args.out_dir) / cfg.client.id
                 files, rows, runs = (
-                    backfill_client_dir(sink, client_dir) if client_dir.is_dir() else (0, 0, 0)
+                    _load_client_dir(sink, client_dir, state) if client_dir.is_dir() else (0, 0, 0)
                 )
                 n_comp, n_tax = _sync_client_metadata(conn, cfg)
                 print(f"OK  {cfg.client.id}: {files} file(s), {rows} new row(s) -> RAW.RECORDS, "
@@ -415,6 +423,8 @@ def build_parser() -> argparse.ArgumentParser:
     sfl.add_argument("--client")
     sfl.add_argument("--all", action="store_true")
     sfl.add_argument("--out-dir", default="data/out")
+    sfl.add_argument("--state-dir", default="data/state",
+                     help="where the run locks are; a run still writing is waited for")
     sfl.set_defaults(func=cmd_sf_load)
 
     val = sub.add_parser("validate", help="check client config files")

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from apps.ci_dashboard.ci_logic import currency_symbol
+from ci_logic import currency_symbol
 from ci_scraper import cli
 from ci_scraper.builder import build_client_config, parse_competitor_spec, write_client_config
 from ci_scraper.config import load_config

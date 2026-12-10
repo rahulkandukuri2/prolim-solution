@@ -17,6 +17,10 @@ class GdeltHttp:
     def __init__(self, payload=None, text=None):
         self.payload, self.text = payload, text
         self.requests = []
+        self.min_intervals = {}
+
+    def set_min_interval(self, host, seconds):
+        self.min_intervals[host] = seconds
 
     def get(self, url, params=None, **_):
         self.requests.append((url, params))
@@ -89,7 +93,26 @@ def test_rejected_query_is_reported():
         list(make(_gdelt(), "g", GdeltHttp(text="Your search contained a phrase that is too short")).fetch())
 
 
-def test_waits_at_least_the_interval_gdelt_asks_for():
+def test_waits_the_interval_gdelt_asks_for_only_between_gdelt_requests():
     http = GdeltHttp({"articles": []})
     list(make(_gdelt(), "g", http).fetch())
-    assert http.rate_limit_seconds >= 5
+    assert http.min_intervals["api.gdeltproject.org"] >= 5
+    assert http.rate_limit_seconds == 2.0     # the article sites keep the usual rate limit
+
+
+def test_a_hosts_minimum_interval_applies_to_that_host_only(monkeypatch):
+    from ci_scraper import http as http_mod
+
+    slept = []
+    clock = [1000.0]
+    monkeypatch.setattr(http_mod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(http_mod.time, "sleep", slept.append)
+    monkeypatch.setattr(http_mod.HttpClient, "_host_last_request", {})
+    monkeypatch.setattr(http_mod.HttpClient, "_host_min_interval", {})
+
+    client = http_mod.HttpClient("test-agent", rate_limit_seconds=2.0)
+    client.set_min_interval("api.slow.example", 6.0)
+    for host in ("api.slow.example", "api.slow.example", "news.example", "news.example"):
+        client.throttle(host)
+    assert slept == [6.0, 2.0]
+    client.close()

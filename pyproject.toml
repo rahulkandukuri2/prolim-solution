@@ -59,6 +59,7 @@ select = ["E", "F", "W", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+# apps/ci_dashboard: the dashboard's logic is a plain module, as Streamlit in Snowflake loads it.
+pythonpath = ["src", "apps/ci_dashboard"]
 # content.py ignores it too; pytest resets warning filters for each test.
 filterwarnings = ["ignore::bs4.XMLParsedAsHTMLWarning"]
