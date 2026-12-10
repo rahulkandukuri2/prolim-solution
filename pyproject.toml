@@ -7,7 +7,7 @@ name = "ci-scraper"
 version = "0.1.0"
 description = "Config-driven, multi-client competitive-intelligence scraper that lands public data in Snowflake"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "requests>=2.31",
     "beautifulsoup4>=4.12",
@@ -25,11 +25,10 @@ snowflake = ["snowflake-connector-python>=3.10"]
 browser = ["playwright>=1.44"]
 trends = ["pytrends>=4.9"]
 dev = ["pytest>=8", "ruff>=0.8"]
-# Local dashboard dev; pinned to match Streamlit in Snowflake, whose runtime is Python 3.11
-# (altair 6.3 needs 3.11+). The scraper itself still supports 3.10.
+# Local dashboard dev; pinned to match Streamlit in Snowflake, whose runtime is Python 3.11.
 dashboard = [
-    "streamlit==1.52.2; python_version >= '3.11'",
-    "altair==6.3.0; python_version >= '3.11'",
+    "streamlit==1.52.2",
+    "altair==6.3.0",
     "pandas<3",
     "snowflake-connector-python>=3.10",
 ]
@@ -48,7 +47,7 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B"]

@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.10" }   # oldest supported (requires-python)
-          - { os: ubuntu-latest, python: "3.12" }
-          - { os: windows-latest, python: "3.12" }  # the scheduled runs are on Windows
+          - { os: ubuntu-latest, python: "3.11" }   # oldest supported (requires-python), as in Snowflake
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.14" }  # the scheduled runs are on Windows
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

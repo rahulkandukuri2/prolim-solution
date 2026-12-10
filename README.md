@@ -65,7 +65,7 @@ python -m pytest -q
 python -m ruff check src tests apps
 ```
 
-CI runs both on Linux (Python 3.10 and 3.12) and Windows for every pull request.
+CI runs both on Linux (Python 3.11 and 3.14) and Windows (Python 3.14) for every pull request.
 
 Dependency versions are pinned in `uv.lock`; `uv sync` installs exactly those. After changing
 dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock` with it (CI fails otherwise).

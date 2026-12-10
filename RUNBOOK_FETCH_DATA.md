@@ -18,7 +18,7 @@ configs/clients/<client>.yaml
 
 ### 1.1 Python environment
 
-Requires Python 3.10 or newer (the venv uses 3.11 through `uv`).
+Requires Python 3.11 or newer (the commands below make the venv with 3.11 through `uv`).
 
 ```powershell
 uv sync --python 3.11 --extra snowflake --extra trends --extra browser --extra dev   # versions from uv.lock
