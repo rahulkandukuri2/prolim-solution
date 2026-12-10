@@ -75,5 +75,8 @@ dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock` with it (CI
 
 The scraper reads only public pages and respects robots.txt: a disallowed page is skipped, a site
 whose robots.txt answers 401/403 is treated as refusing automated access, and one whose robots.txt
-cannot be read is skipped for that run. Bot checks (Cloudflare, Sucuri, ...) are never solved or
+cannot be read is skipped for that run. One exception: Google Play reviews are always collected,
+although Play's robots.txt disallows `/_`, where they are read from (Play listings are allowed and
+checked). Apple's robots.txt disallows its reviews feed, so App Store reviews are off by default
+(`auto_sources.app_store_reviews`). Bot checks (Cloudflare, Sucuri, ...) are never solved or
 bypassed. Requests to each site are rate-limited. Reviewer names are never stored.

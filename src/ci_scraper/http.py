@@ -12,7 +12,7 @@ from protego import Protego
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from ci_scraper.errors import RobotsDisallowed, SiteRefused
+from ci_scraper.errors import ResponseTooLarge, RobotsDisallowed, SiteRefused
 
 log = logging.getLogger(__name__)
 
@@ -41,22 +41,44 @@ class HttpClient:
         self.timeout = timeout
         self.rate_limit_seconds = rate_limit_seconds
         self.respect_robots = respect_robots
-        self.session = requests.Session()
-        self.session.headers.update(
-            {"User-Agent": user_agent, "Accept-Language": "en;q=0.9,*;q=0.5"}
-        )
-        retry = Retry(
-            total=retries,
-            backoff_factor=1.5,
-            status_forcelist=(429, 500, 502, 503, 504),
-            allowed_methods=frozenset({"GET", "HEAD"}),
-            respect_retry_after_header=True,
-        )
-        adapter = HTTPAdapter(max_retries=retry)
-        self.session.mount("http://", adapter)
-        self.session.mount("https://", adapter)
-        self._once = requests.Session()   # no retries: for optional pages
-        self._once.headers.update(self.session.headers)
+        self.retries = retries
+        self.headers = {"User-Agent": user_agent, "Accept-Language": "en;q=0.9,*;q=0.5"}
+        # requests does not promise a Session is thread-safe, and news articles are read by
+        # several threads at once (news.fetch_articles): each thread gets its own sessions.
+        self._local = threading.local()
+        self._sessions: list[requests.Session] = []
+        self._sessions_lock = threading.Lock()
+
+    def _new_session(self, *, retry: bool) -> requests.Session:
+        session = requests.Session()
+        session.headers.update(self.headers)
+        if retry:
+            adapter = HTTPAdapter(max_retries=Retry(
+                total=self.retries,
+                backoff_factor=1.5,
+                status_forcelist=(429, 500, 502, 503, 504),
+                allowed_methods=frozenset({"GET", "HEAD"}),
+                respect_retry_after_header=True,
+            ))
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
+        with self._sessions_lock:
+            self._sessions.append(session)
+        return session
+
+    @property
+    def session(self) -> requests.Session:
+        """This thread's session, with retries."""
+        if getattr(self._local, "session", None) is None:
+            self._local.session = self._new_session(retry=True)
+        return self._local.session
+
+    @property
+    def _once(self) -> requests.Session:
+        """This thread's session without retries: for optional pages."""
+        if getattr(self._local, "once", None) is None:
+            self._local.once = self._new_session(retry=False)
+        return self._local.once
 
     # -- robots.txt ---------------------------------------------------------
     def allowed(self, url: str) -> bool:
@@ -129,11 +151,27 @@ class HttpClient:
         self._throttle(urlsplit(url).netloc)
 
     def close(self) -> None:
-        self.session.close()
-        self._once.close()
+        with self._sessions_lock:
+            sessions, self._sessions = self._sessions, []
+        for session in sessions:
+            session.close()
+        self._local = threading.local()
 
     def get(self, url: str, *, retry: bool = True, **kwargs) -> requests.Response:
         self.before_request(url)
         resp = (self.session if retry else self._once).get(url, timeout=kwargs.pop("timeout", self.timeout), **kwargs)
         resp.raise_for_status()
         return resp
+
+    def get_bytes(self, url: str, max_bytes: int, **kwargs) -> bytes:
+        """The body of ``url``, read in chunks; raises ResponseTooLarge past ``max_bytes``, so a
+        huge or endless response is never held in memory. Counts the bytes after HTTP
+        decompression (Content-Encoding), so a small compressed body cannot expand unchecked."""
+        with self.get(url, stream=True, **kwargs) as resp:
+            chunks, size = [], 0
+            for chunk in resp.iter_content(1 << 16):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ResponseTooLarge(f"{url} is larger than {max_bytes / 1e6:g} MB")
+                chunks.append(chunk)
+        return b"".join(chunks)

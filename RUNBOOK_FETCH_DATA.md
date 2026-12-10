@@ -255,7 +255,7 @@ List them with their parameters: `ci-scraper connectors`.
 
 ### 6.1 Known limitations (dry run of 2026-12-07)
 
-- **No App Store reviews.** Apple's robots.txt disallows the reviews feed, so `auto_sources` no longer generates `ios_reviews_*` sources (`app_store_reviews: true` brings them back; with `respect_robots` on they are skipped). iOS listing stats still arrive. Google Play is the customer-voice source.
+- **No App Store reviews.** Apple's robots.txt disallows the reviews feed, so `auto_sources` no longer generates `ios_reviews_*` sources (`app_store_reviews: true` brings them back; with `respect_robots` on they are skipped). iOS listing stats still arrive. Google Play is the customer-voice source: its reviews are always collected, although Play's robots.txt disallows `/_`, where they are read from.
 - **JS-only pages** (Tata Play packs, Sun Direct home) need Playwright and Chromium (1.1). Without them the source shows `warn ... this page needs a browser`.
   News articles built with JavaScript (e.g. ptinews.com) also use it; without it they keep their title and summary but get no `article_text`. A bot check (Cloudflare, Sucuri) is never opened in the browser.
 - **Some news keywords return nothing** ("Sun Direct DTH", "Sun Direct GO", "Prasar Bharati DTH"). Rephrase or remove them in the YAML.

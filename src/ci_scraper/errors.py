@@ -15,6 +15,10 @@ class MissingDependency(ScraperError):
         )
 
 
+class ResponseTooLarge(ScraperError):
+    """A response was larger than the caller is willing to read."""
+
+
 class RobotsDisallowed(ScraperError):
     """robots.txt disallows fetching the URL."""
 

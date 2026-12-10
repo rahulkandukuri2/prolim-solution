@@ -118,7 +118,7 @@ class AutoSources(_Strict):
     news_timespan: str = "7d"
     news_source_country: str | None = None   # gdelt_news only: country name, e.g. "india"
     news_source_lang: str | None = None      # gdelt_news only: e.g. "english"
-    store_reviews: bool = True          # reviews for every app id listed
+    store_reviews: bool = True          # Play reviews for every app id listed (App Store: below)
     # App Store reviews too. Off: Apple's robots.txt disallows the reviews feed, so with
     # respect_robots on the source is skipped (and flagged) on every run.
     app_store_reviews: bool = False

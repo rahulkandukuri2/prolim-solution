@@ -7,7 +7,7 @@ import yaml
 
 from ci_scraper.config import ClientConfig, load_config
 from ci_scraper.connectors.base import Connector
-from ci_scraper.errors import ConfigError
+from ci_scraper.errors import ConfigError, ResponseTooLarge
 from ci_scraper.registry import _REGISTRY, get_connector, register
 from ci_scraper.runner import run_client, validate_sources
 from ci_scraper.sinks.jsonl import JsonlSink
@@ -48,13 +48,23 @@ class FakeHttp:
     def __init__(self, responses):
         self.responses = responses
         self.calls = []
+        self.checked = []     # addresses passed to before_request
 
     def get(self, url, **kwargs):
         self.calls.append(url)
         return self.responses(url) if callable(self.responses) else self.responses
 
+    def get_bytes(self, url, max_bytes, **kwargs):
+        content = self.get(url, **kwargs).content
+        if len(content) > max_bytes:
+            raise ResponseTooLarge(f"{url} is larger than {max_bytes} bytes")
+        return content
+
     def throttle(self, host):
         pass
+
+    def before_request(self, url):
+        self.checked.append(url)
 
 
 def fake_factory(*_):
@@ -82,6 +92,11 @@ def test_auto_sources_are_generated_from_keywords_and_apps():
     }
     assert source(c, "news_rival_rival_plus").competitor == "rival"
     validate_sources(c)
+
+
+def test_play_reviews_are_on_by_default():
+    assert "play_reviews_acme" in {s.id for s in cfg(auto_sources={}).sources}
+    assert "play_reviews_acme" not in {s.id for s in cfg(auto_sources={"store_reviews": False}).sources}
 
 
 def test_app_store_reviews_are_opt_in():

@@ -113,6 +113,40 @@ def test_play_reviews_watermark_handles_legacy_naive_state(monkeypatch):
     assert conn.new_state["last_review_at"] == out[0].payload["reviewed_at"]
 
 
+
+PLAY_ROBOTS = """User-Agent: *
+Allow: /store/devices
+Disallow: /_
+Disallow: /store/getreviews
+"""   # the lines of play.google.com/robots.txt that decide these addresses (2026-12-10)
+
+
+def test_play_listing_is_robots_checked_but_reviews_are_always_collected(monkeypatch):
+    from protego import Protego
+
+    from ci_scraper.errors import RobotsDisallowed
+    from ci_scraper.http import HttpClient
+
+    monkeypatch.setattr(HttpClient, "_robots_cache", {"https://play.google.com": Protego.parse(PLAY_ROBOTS)})
+    asked = []
+    fake = SimpleNamespace(reviews=lambda *a, **k: asked.append("reviews") or ([], None),
+                           app=lambda *a, **k: asked.append("app") or {"title": "Acme"},
+                           Sort=SimpleNamespace(NEWEST=1))
+    monkeypatch.setattr(google_play, "_gps", lambda: fake)
+    c = cfg(auto_sources={})
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0)
+
+    list(make(c, "play_reviews_acme", http).fetch())       # "/_" is disallowed, read anyway
+    [listing] = list(make(c, "play_app_acme", http).fetch())
+    assert asked == ["reviews", "app"] and listing.payload["title"] == "Acme"
+
+    HttpClient._robots_cache["https://play.google.com"] = Protego.parse("User-Agent: *\nDisallow: /store/apps\n")
+    with pytest.raises(RobotsDisallowed, match="/store/apps/details"):
+        list(make(c, "play_app_acme", http).fetch())
+    assert asked == ["reviews", "app"]                     # the library was not called
+    http.close()
+
+
 # ---- Google Trends ----------------------------------------------------------------------
 
 def test_connectors_load_without_pandas():

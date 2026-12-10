@@ -163,3 +163,21 @@ def test_industry_words_and_locales():
     assert page_kind("https://x.example/planet/earth") is None
     http = site([f"{BASE}/ai/features", f"{BASE}/features"])
     assert len(new_pages(http)[1]) == 2          # /ai/ is a product area, not a language
+
+
+def test_a_sitemap_too_large_to_read_is_skipped_and_reported(monkeypatch):
+    from ci_scraper.connectors import sitemap
+
+    monkeypatch.setattr(sitemap, "MAX_SITEMAP_BYTES", 400)
+    big = [f"{BASE}/pricing/{i}" for i in range(50)]
+    conn, out = new_pages(site(big))            # the gzipped sitemap unpacks to more than 400 bytes
+    assert out == [] and conn.fetched == 0 and conn.new_state == {}     # state kept for the next run
+    assert conn.warnings == [f"skipped {BASE}/a.xml.gz: {BASE}/a.xml.gz unpacks to more than 0.0004 MB"]
+
+    index = (b"<sitemapindex><sitemap><loc>https://www.rival.example/huge.xml</loc></sitemap>"
+             b"<sitemap><loc>https://www.rival.example/a.xml.gz</loc></sitemap></sitemapindex>")
+    huge = ("<urlset>" + "".join(f"<url><loc>{u}</loc></url>" for u in big) + "</urlset>").encode()
+    conn, out = new_pages(site([f"{BASE}/plans"], index=index, pages={f"{BASE}/huge.xml": huge}))
+    assert [r.url for r in out] == [f"{BASE}/plans"]    # the other sitemaps are still read
+    assert conn.new_state["unread"] == [f"{BASE}/huge.xml"]
+    assert any(w.startswith(f"skipped {BASE}/huge.xml") for w in conn.warnings)

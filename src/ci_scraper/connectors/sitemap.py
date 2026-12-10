@@ -16,7 +16,7 @@ from protego import Protego
 from ci_scraper.connectors.base import Connector
 from ci_scraper.connectors.web_page import Page
 from ci_scraper.content import is_block_page
-from ci_scraper.errors import RobotsDisallowed
+from ci_scraper.errors import ResponseTooLarge, RobotsDisallowed
 from ci_scraper.models import Record
 from ci_scraper.registry import register
 
@@ -87,9 +87,11 @@ class Sitemap(Connector):
         return [urljoin(root, s) for s in listed] or [urljoin(root, "sitemap.xml")]
 
     def _read(self, url: str) -> str:
-        content = self.http.get(url).content
+        content = self.http.get_bytes(url, MAX_SITEMAP_BYTES)
         if content[:2] == b"\x1f\x8b":
-            content = gzip.GzipFile(fileobj=io.BytesIO(content)).read(MAX_SITEMAP_BYTES)
+            content = gzip.GzipFile(fileobj=io.BytesIO(content)).read(MAX_SITEMAP_BYTES + 1)
+            if len(content) > MAX_SITEMAP_BYTES:
+                raise ResponseTooLarge(f"{url} unpacks to more than {MAX_SITEMAP_BYTES / 1e6:g} MB")
         return content.decode("utf-8", errors="replace")
 
     def _site_urls(self) -> tuple[dict[str, str], list[str]]:
@@ -107,6 +109,10 @@ class Sitemap(Connector):
                 text = self._read(sitemap)
             except RobotsDisallowed as e:
                 disallowed = e
+                continue
+            except ResponseTooLarge as e:
+                unread.append(sitemap)
+                self.warnings.append(f"skipped {sitemap}: {e}")
                 continue
             except (requests.RequestException, OSError, EOFError) as e:
                 unread.append(sitemap)

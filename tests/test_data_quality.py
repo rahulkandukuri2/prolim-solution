@@ -441,3 +441,71 @@ def test_runner_reports_empty_and_disallowed_sources(tmp_path):
     assert [(r.status, r.warning) for r in summary.results] == [
         ("ok", "source returned nothing"), ("skipped", "robots.txt disallows it")]
     assert summary.failed == [] and state.get("acme", HEALTH_KEY) == {"e": [0]}
+
+
+# ---- reading responses -----------------------------------------------------------------
+
+class _Streamed:
+    """A streamed response whose body never ends."""
+
+    def __init__(self):
+        self.read = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, size):
+        while True:
+            self.read += size
+            yield b"x" * size
+
+
+def test_get_bytes_stops_reading_past_the_limit(monkeypatch):
+    from ci_scraper.errors import ResponseTooLarge
+
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0, respect_robots=False)
+    resp = _Streamed()
+    monkeypatch.setattr(http.session, "get", lambda url, **kw: kw.get("stream") and resp)
+    with pytest.raises(ResponseTooLarge, match="larger than 0.1 MB"):
+        http.get_bytes("https://big.example/sitemap.xml", 100_000)
+    assert resp.read < 200_000                          # stopped soon after the limit
+
+    monkeypatch.setattr(http.session, "get", lambda url, **kw: _Body(b"abc"))
+    assert http.get_bytes("https://small.example/sitemap.xml", 100) == b"abc"
+    http.close()
+
+
+class _Body(_Streamed):
+    def __init__(self, body):
+        self.body = body
+
+    def iter_content(self, size):
+        yield from (self.body[i:i + size] for i in range(0, len(self.body), size))
+
+
+def test_each_thread_gets_its_own_sessions_and_close_closes_them_all(monkeypatch):
+    import threading
+
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0)
+    mine = http.session
+    assert http.session is mine and http._once is not mine
+    theirs = []
+    t = threading.Thread(target=lambda: theirs.append((http.session, http._once)))
+    t.start()
+    t.join()
+    assert theirs[0][0] is not mine and theirs[0][1] is not http._once
+    assert theirs[0][0].headers["User-Agent"] == "ci-scraper/0.1"
+    assert theirs[0][0].get_adapter("https://x.example").max_retries.total == 3    # retries in every thread
+
+    closed = []
+    for s in (mine, http._once, *theirs[0]):
+        monkeypatch.setattr(s, "close", lambda s=s: closed.append(s))
+    http.close()
+    assert len(closed) == 4
+    assert http.session is not mine                     # a new one if the client is used again

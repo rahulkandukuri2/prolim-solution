@@ -135,7 +135,9 @@ def week_window(weeks: int | None, now: pd.Timestamp | None = None) -> pd.Timest
     if not weeks:
         return None
     now = now or pd.Timestamp.now(tz="UTC")
-    return (now - pd.Timedelta(weeks=weeks)).normalize()
+    # An explicit unit: pd.Timedelta(weeks=...) goes through NumPy's generic timedelta unit,
+    # which NumPy 2.5 deprecates.
+    return (now - pd.Timedelta(weeks, unit="W")).normalize()
 
 
 def to_utc(series: pd.Series) -> pd.Series:
