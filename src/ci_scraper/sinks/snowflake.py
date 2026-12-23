@@ -12,7 +12,7 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from ci_scraper.models import Record
 
@@ -56,6 +56,18 @@ WHEN NOT MATCHED THEN INSERT (
 def _file_uri(path: Path) -> str:
     # PUT wants forward slashes, also on Windows; quoting allows spaces in the path.
     return "file://" + path.resolve().as_posix().replace("'", "\\'")
+
+
+def _json_lines(path: Path) -> Iterator[str]:
+    """The non-empty lines of a JSON-lines file, without their line ends.
+
+    Not str.splitlines(): it also splits at characters such as U+2028 and U+0085, which JSON
+    allows inside a string and which people do paste into reviews.
+    """
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield line.rstrip("\n")
 
 
 class SnowflakeSink:
@@ -141,8 +153,7 @@ class SnowflakeSink:
         their records are only in the local file. The file holding the missing lines is
         named after its content, so COPY's load history still makes a retry safe.
         """
-        lines = [line for line in path.read_text(encoding="utf-8").splitlines()
-                 if line.strip() and json.loads(line).get("source_id") not in loaded]
+        lines = [line for line in _json_lines(path) if json.loads(line).get("source_id") not in loaded]
         if not lines:
             return 0
         body = "\n".join(lines) + "\n"
@@ -185,13 +196,12 @@ def backfill_client_dir(sink: SnowflakeSink, client_dir: Path) -> tuple[int, int
     runs_file = client_dir / "_runs.jsonl"
     if runs_file.exists():
         logged = sink.logged_runs(client_id)
-        for line in runs_file.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                summary = json.loads(line)
-                if summary.get("run_id") in logged:
-                    continue
-                sink.log_run(summary)
-                runs += 1
+        for line in _json_lines(runs_file):
+            summary = json.loads(line)
+            if summary.get("run_id") in logged:
+                continue
+            sink.log_run(summary)
+            runs += 1
     return files, rows, runs
 
 

@@ -174,6 +174,23 @@ def test_backfill_loads_sources_missing_from_a_partly_loaded_run(tmp_path):
     assert not any(s.startswith("PUT") for s, _ in conn2.statements)
 
 
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+def test_backfill_reads_records_holding_unicode_line_separators(tmp_path, char):
+    """JSON allows these inside a string; str.splitlines() would cut the record in two."""
+    d = tmp_path / "acme"
+    d.mkdir()
+    odd = Record("acme", "play", "google_play_reviews", "rival", "review", "k9",
+                 {"text": f"good{char}bad"}).finalize("r1")
+    (d / "r1.jsonl").write_text(_record(1).to_json() + "\n" + odd.to_json() + "\n", encoding="utf-8")
+    (d / "_runs.jsonl").write_text(
+        json.dumps({"run_id": "r1", "client_id": "acme", "error": f"a{char}b"}, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    conn = FakeConn()
+    conn.loaded_sources = [("r1", "news_x")]
+    assert backfill_client_dir(SnowflakeSink(conn), d) == (1, 1, 1)
+    assert conn.uploaded[0][0]["payload"]["text"] == f"good{char}bad"
+
+
 def test_connection_params_prefer_key_pair(monkeypatch, tmp_path):
     key = tmp_path / "k.p8"
     key.write_text("x")
