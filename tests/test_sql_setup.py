@@ -36,6 +36,16 @@ def test_setup_files_name_models_only_through_variables():
     assert used == set(SQL_VARIABLES)
 
 
+@pytest.mark.parametrize("file, table, column", [
+    ("03_enriched.sql", "ENRICHED.WEB_PAGE_AI", "EXTRACTED"),
+    ("05_mart.sql", "MART.COMPETITOR_SWOT", "SWOT"),
+])
+def test_unreadable_ai_answers_are_removed_before_the_step_that_retries_them(file, table, column):
+    text = (ROOT / "sql" / file).read_text(encoding="utf-8")
+    delete = text.index(f"DELETE FROM {table} WHERE {column} IS NULL;")
+    assert delete < text.index(f"INSERT INTO {table} (")
+
+
 def test_ai_steps_share_the_row_budget_between_clients():
     """MAX_ROWS caps the total, but each client's newest rows come first (no starving)."""
     text = (ROOT / "sql" / "03_enriched.sql").read_text(encoding="utf-8")

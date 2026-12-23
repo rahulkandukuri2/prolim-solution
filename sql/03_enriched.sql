@@ -194,6 +194,8 @@ BEGIN
     INSERT INTO ENRICHED.REFRESH_LOG (REFRESH_ID, STEP, ROWS_AFFECTED) VALUES (:refresh_id, 'news_ai', :n_news);
 
     -- 3. Web pages: structured extraction of plans/offers + what changed vs the previous version.
+    -- A page whose answer could not be read as JSON last time is read again.
+    DELETE FROM ENRICHED.WEB_PAGE_AI WHERE EXTRACTED IS NULL;
     INSERT INTO ENRICHED.WEB_PAGE_AI (CLIENT_ID, SOURCE_ID, PAGE_URL, TEXT_HASH, EXTRACTED, CHANGE_SUMMARY, MODEL)
     WITH versions AS (
         SELECT p.CLIENT_ID, p.COMPETITOR, p.SOURCE_ID, p.PAGE_URL, p.PAGE_TITLE, p.PAGE_TEXT,

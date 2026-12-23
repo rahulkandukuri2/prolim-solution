@@ -387,6 +387,9 @@ BEGIN
     FROM todo;
     n_briefs := SQLROWCOUNT;
 
+    -- A SWOT that could not be read as JSON is written again, even when its inputs are the same.
+    DELETE FROM MART.COMPETITOR_SWOT WHERE SWOT IS NULL;
+
     INSERT INTO MART.COMPETITOR_SWOT (CLIENT_ID, COMPETITOR, AS_OF, INPUTS_HASH, SWOT, CONTEXT, MODEL)
     WITH market_avg AS (
         SELECT CLIENT_ID, OBJECT_CONSTRUCT_KEEP_NULL(
