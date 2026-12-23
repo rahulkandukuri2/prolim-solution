@@ -379,7 +379,9 @@ BEGIN
                || 'Be specific and quantitative, cite competitor names, keep it under 350 words. '
                || 'Units: every field ending in _pct is ALREADY a percentage (57.1 means 57.1%, 0.1 means 0.1%). '
                || 'Periods: metrics cover the last 4 weeks; *_prior_4_weeks fields cover the 4 weeks before, '
-               || 'so changes are 4-week vs prior 4-week, never week-over-week. Shares based on fewer than 5 '
+               || 'so changes are 4-week vs prior 4-week, never week-over-week. The last 4 weeks include the '
+               || 'week in progress, so their counts (articles, reviews, moves, changes) cover up to 6 days '
+               || 'less than the prior ones: never call a lower count a decline. Shares based on fewer than 5 '
                || 'news articles are small samples: say so rather than calling them surges or collapses. '
                || 'Treat app-store reviews as a skewed sample of unhappy users. Do not invent facts; '
                || 'if a metric is null, do not mention it.\n\nDATA:\n' || TO_JSON(CONTEXT))),
@@ -420,7 +422,9 @@ BEGIN
                       || 'relative to the market average. '
                       || 'Units: every field ending in _pct is ALREADY a percentage (57.1 means 57.1%, '
                       || '0.1 means 0.1%). Metrics cover the last 4 weeks; *_prior_4_weeks fields cover the 4 '
-                      || 'weeks before (never call changes week-over-week). Treat shares based on fewer than '
+                      || 'weeks before (never call changes week-over-week). The last 4 weeks include the week in '
+                      || 'progress, so their counts cover up to 6 days less than the prior ones: never call a '
+                      || 'lower count a decline. Treat shares based on fewer than '
                       || '5 news articles as small samples.\n\nDATA:\n' || TO_JSON(CONTEXT),
                response_format => {
                    'type': 'json',
