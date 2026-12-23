@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -17,6 +16,7 @@ from ci_scraper.config import (
     OwnBrand,
     SourceConfig,
     TaxonomyConfig,
+    slugify,
 )
 from ci_scraper.errors import ConfigError
 
@@ -54,7 +54,7 @@ DEFAULT_NEWS_TOPICS = [
 
 def slugify_id(text: str) -> str:
     """Convert arbitrary display text to a valid lowercase identifier (`^[a-z0-9_]+$`)."""
-    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "item"
+    return slugify(text, empty="item")
 
 
 def _normalize_competitors(

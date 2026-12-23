@@ -49,6 +49,21 @@ def test_build_and_roundtrip_client_config(tmp_path):
     assert reloaded.manual_sources == []
 
 
+def test_ids_stay_apart_for_other_scripts_and_symbols():
+    from ci_scraper.builder import slugify_id
+    from ci_scraper.config import _slug
+
+    assert _slug("Jio set-top box") == "jio_set_top_box"           # plain keywords keep their ids
+    assert _slug("AT&T") == "at_t" and slugify_id("Yahoo!") == "yahoo"
+    assert len({_slug(k) for k in ("डीटीएच", "टाटा प्ले", "テレビ", "C++", "C#", "C")}) == 6
+    assert slugify_id("टाटा प्ले") != slugify_id("सन डायरेक्ट")
+
+    cfg = build_client_config(client_name="टीवी", language="hi", country="in", market_keywords=["डीटीएच", "केबल टीवी"],
+                              competitors=["टाटा प्ले", "सन डायरेक्ट"], search_trends=False)
+    ids = [s.id for s in cfg.sources]
+    assert len(ids) == len(set(ids)) == 4
+
+
 def test_parse_competitor_spec_and_reject_bad_render():
     spec = parse_competitor_spec("HubSpot:HubSpot CRM,Sales Hub|https://hubspot.com/pricing")
     assert spec == {

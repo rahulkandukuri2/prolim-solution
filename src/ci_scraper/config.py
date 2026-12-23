@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +22,18 @@ MARKET = "market"  # pseudo-competitor for market-level sources (news, trends, r
 _ENV_REF = re.compile(r"\$\{([A-Za-z0-9_]+)(?::-([^}]*))?\}")
 
 
+def slugify(text: str, *, empty: str = "x", symbols: str = "") -> str:
+    """An id (ID_PATTERN) for ``text``. When letters of other scripts, or one of ``symbols``, are
+    lost on the way, a short hash of the text is added, so different texts keep different ids."""
+    text = unicodedata.normalize("NFC", text).strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "_", text).strip("_") or empty
+    if any((ch.isalnum() and not ch.isascii()) or ch in symbols for ch in text):
+        slug += "_" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:6]
+    return slug
+
+
 def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "x"
+    return slugify(text, symbols="+#")      # "C++" and "C#" are different searches
 
 
 def _expand_env(value: Any) -> Any:
