@@ -431,7 +431,8 @@ LEFT JOIN ENRICHED.WEB_PAGE_AI a
 -- Price points: one row per extracted plan per page version (pricing history).
 -- Includes archived price lists from before live tracking (CORE.PAGE_HISTORY).
 -- CURRENCY and PERIOD_MONTHS are normalised so plans compare across competitors:
--- "₹"/"Rs"/"INR" -> INR; "month", "6 Months", "1 Year", "12 Month" -> 1, 6, 12, 12.
+-- "₹"/"Rs"/"INR" -> INR; "month", "6 Months", "1 Year", "half-yearly", "quarter" -> 1, 6, 12, 6, 3.
+-- A number with its unit wins over other words: "12 months (1 year)" -> 12.
 -- PLAN_TYPE (base | add_on | bundle | other) keeps like-for-like price comparisons possible.
 CREATE OR REPLACE VIEW ENRICHED.PRICE_POINTS
   COMMENT = 'Plans with prices extracted from competitor web pages, per page version'
@@ -454,7 +455,8 @@ p AS (
            f.value:period::STRING      AS PERIOD,
            f.value:details::STRING     AS DETAILS,
            COALESCE(f.value:plan_type::STRING, 'other') AS PLAN_TYPE,
-           LOWER(TRIM(f.value:period::STRING)) AS PERIOD_LC
+           LOWER(TRIM(f.value:period::STRING)) AS PERIOD_LC,
+           REGEXP_SUBSTR(LOWER(f.value:period::STRING), '[0-9]+[ -]*(year|month|week|day)') AS COUNTED
     FROM pages w, LATERAL FLATTEN(w.PLANS) f
 ),
 n AS (
@@ -466,12 +468,18 @@ n AS (
             WHEN UPPER(TRIM(CURRENCY_RAW)) IN ('£', 'GBP', 'POUND', 'POUNDS') THEN 'GBP'
             ELSE UPPER(TRIM(CURRENCY_RAW))
         END AS CURRENCY,
-        COALESCE(TRY_TO_NUMBER(REGEXP_SUBSTR(PERIOD_LC, '[0-9]+')), 1)
+        COALESCE(TRY_TO_NUMBER(REGEXP_SUBSTR(COUNTED, '[0-9]+')), 1)
           * CASE
+                WHEN COUNTED LIKE '%year' THEN 12
+                WHEN COUNTED LIKE '%month' THEN 1
+                WHEN COUNTED LIKE '%week' THEN 0.25
+                WHEN COUNTED LIKE '%day' THEN 1 / 30
+                WHEN PERIOD_LC LIKE '%half%year%' OR PERIOD_LC LIKE '%semi%annual%' THEN 6
+                WHEN PERIOD_LC LIKE '%quarter%' THEN 3
                 WHEN PERIOD_LC LIKE '%year%' OR PERIOD_LC LIKE '%annual%' THEN 12
                 WHEN PERIOD_LC LIKE '%month%' THEN 1
                 WHEN PERIOD_LC LIKE '%week%' THEN 0.25
-                WHEN PERIOD_LC LIKE '%day%' THEN 1 / 30
+                WHEN PERIOD_LC LIKE '%day%' OR PERIOD_LC LIKE '%daily%' THEN 1 / 30
             END AS PERIOD_MONTHS
     FROM p
 )
