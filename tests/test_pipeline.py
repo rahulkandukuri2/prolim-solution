@@ -222,6 +222,29 @@ def test_limit_and_dry_run_do_not_advance_state(tmp_path, test_connectors):
     assert not (tmp_path / "out" / "acme" / f"{dry.run_id}.jsonl").exists()
 
 
+def test_a_frequency_no_source_uses_is_an_error(tmp_path, test_connectors, capsys):
+    from ci_scraper.cli import main
+
+    def client(cid, frequency):
+        config = {"client": {"id": cid, "name": cid}, "competitors": [],
+                  "sources": [{"id": "s", "type": "t_ok", "frequency": frequency}]}
+        (tmp_path / f"{cid}.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    client("one", "daily")
+    client("two", "weekly")
+    common = ["--configs-dir", str(tmp_path)]
+    dirs = ["--out-dir", str(tmp_path / "out"), "--state-dir", str(tmp_path / "state")]
+    for command in ("run", "pipeline"):
+        assert main([*common, command, "--all", "--frequency", "dialy", *dirs]) == 2
+        assert "used: daily" in capsys.readouterr().out
+    assert not (tmp_path / "out").exists()
+
+    # A client without weekly sources is fine as long as another one has some.
+    assert main([*common, "run", "--all", "--frequency", "weekly", *dirs]) == 0
+    assert "skipped one" in capsys.readouterr().out
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["two"]
+
+
 def test_dishtv_config_is_valid():
     c = load_config("configs/clients/dishtv.yaml")
     validate_sources(c)

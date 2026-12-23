@@ -39,7 +39,7 @@ Check that the setup works:
 
 ```powershell
 ci-scraper connectors              # lists 11 connector types
-ci-scraper validate --all          # OK  dishtv: 5 competitors, 73 enabled sources
+ci-scraper validate --all          # OK  dishtv: 5 competitors, 69 enabled sources
 python -m pytest -q                # all tests pass, no network needed
 ```
 
@@ -186,7 +186,7 @@ ci-scraper pipeline --all --skip-enrich                    # fetch + load + chec
 ci-scraper pipeline --client dishtv --dry-run              # fetch only, no Snowflake steps
 ```
 
-Exit code `0` means everything is OK. `1` means a source failed or a check failed. `2` means a config or setup error.
+Exit code `0` means everything is OK. `1` means a source failed or a check failed. `2` means a config or setup error, including a `--frequency` that no source uses.
 
 ---
 

@@ -70,14 +70,29 @@ def _run_client_locked(args, cfg, sinks, state, source_ids=None):
         )
 
 
+def _has_sources(cfg, frequency, source_ids=None) -> bool:
+    """Whether a run would do anything for this client; says so when it would not."""
+    if select_sources(cfg, frequency, source_ids):
+        return True
+    used = sorted({s.frequency for s in cfg.sources if s.enabled})
+    print(f"skipped {cfg.client.id}: no enabled source matches"
+          + (f" frequency '{frequency}' (used: {', '.join(used) or 'none'})" if frequency else ""))
+    return False
+
+
 def _run_configs(args, sinks, state) -> int:
-    exit_code = 0
+    exit_code, ran = 0, False
     for path in _config_paths(args):
         cfg = load_config(path)
+        if not _has_sources(cfg, args.frequency, args.source or None):
+            continue
+        ran = True
         summary = _run_client_locked(args, cfg, sinks, state, source_ids=args.source or None)
         _print_summary(cfg, summary)
         if summary.failed:
             exit_code = 1
+    if not ran:
+        raise ScraperError("Nothing to run: no source of any client was selected")
     return exit_code
 
 
@@ -324,10 +339,14 @@ def cmd_pipeline(args) -> int:
     for cfg in configs:
         validate_sources(cfg)
 
+    runnable = [cfg for cfg in configs if _has_sources(cfg, args.frequency)]
+    if not runnable:
+        raise ScraperError("Nothing to run: no source of any client was selected")
+
     sinks: list = [JsonlSink(args.out_dir)]
     state = LocalStateStore(args.state_dir)
     worst = 0
-    for cfg in configs:
+    for cfg in runnable:
         summary = _run_client_locked(args, cfg, sinks, state)
         _print_summary(cfg, summary)
         if summary.failed:
