@@ -105,7 +105,11 @@ class WebPage(Connector):
                 return     # an unrendered page, not the competitor's content
 
         text_hash, old_hash = _sha(text), self.state.get("text_hash")
-        self.new_state = {"text_hash": text_hash, "text_length": length}
+        # Counts the page's changes, so a text that comes back (a price on offer, then not, then on
+        # offer again) is a new version. Without it the payload, and so the content hash, would equal
+        # that of the earlier change, and CORE would merge the two. A retried run counts the same.
+        version = self.state.get("version", 1) + (old_hash is not None and old_hash != text_hash)
+        self.new_state = {"text_hash": text_hash, "text_length": length, "version": version}
         if self.params.get("only_on_change", True):
             # State without text_length was saved when menus and footers still counted as text.
             unchanged_since_upgrade = "text_length" not in self.state and old_hash == _sha(page.old_text)
@@ -120,6 +124,7 @@ class WebPage(Connector):
                 "text_length": length,
                 "text_hash": text_hash,
                 "changed_from_hash": old_hash,
+                "page_version": version,
             },
             url=url,
         )

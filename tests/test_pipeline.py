@@ -162,6 +162,30 @@ def test_web_page_emits_only_when_text_changes():
     assert rec2[0].payload["changed_from_hash"] == rec[0].payload["text_hash"]
 
 
+def test_a_page_text_that_comes_back_is_a_new_version():
+    """A price that goes 199 -> 149 -> 199 -> 149: four versions, none merged with an earlier one."""
+    c = cfg(sources=[{"id": "w", "type": "web_page", "params": {"url": "https://x.example/"}}])
+
+    def visit(price, state):
+        conn = make(c, "w", FakeHttp(Resp(f"<body><p>Pack {price}</p></body>".encode())), state)
+        return [r.finalize("run") for r in conn.fetch()], conn.new_state
+
+    state, hashes = {}, []
+    for price in (199, 149, 199, 149):
+        before = state
+        records, state = visit(price, before)
+        hashes += [r.content_hash for r in records]
+        # A run repeated from the same state (its load failed) gives the same version again.
+        assert [r.content_hash for r in visit(price, before)[0]] == hashes[-1:]
+        assert visit(price, state)[0] == []
+    assert len(set(hashes)) == 4 and state["version"] == 4
+
+    # State saved before versions were counted: nothing is reported until the page changes.
+    old = {k: v for k, v in state.items() if k != "version"}
+    assert visit(149, old)[0] == []
+    assert visit(199, old)[0][0].payload["page_version"] == 2
+
+
 def test_app_store_reviews_parse_and_drop_author():
     entry = {"id": {"label": "r1"}, "im:rating": {"label": "2"}, "title": {"label": "Bad"},
              "content": {"label": "Crashes"}, "im:version": {"label": "1.2"},

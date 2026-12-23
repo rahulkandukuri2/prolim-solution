@@ -150,7 +150,7 @@ WHERE RECORD_TYPE = 'app_stats' AND IS_LATEST;
 
 -- Web pages: every distinct version of every tracked page (SCD type 2).
 CREATE OR REPLACE VIEW CORE.WEB_PAGES
-  COMMENT = 'One row per page version. Grain: client_id, source_id, page_url, text_hash'
+  COMMENT = 'One row per page version. Grain: client_id, source_id, page_url, version_no'
 AS
 SELECT
     CLIENT_ID,

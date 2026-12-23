@@ -217,6 +217,10 @@ BEGIN
           ON e.CLIENT_ID = v.CLIENT_ID AND e.SOURCE_ID = v.SOURCE_ID
          AND e.PAGE_URL = v.PAGE_URL AND e.TEXT_HASH = v.TEXT_HASH
         WHERE e.TEXT_HASH IS NULL AND COALESCE(v.TEXT_LENGTH, 0) >= 200
+        -- A text that came back later is several versions but is read once; keep one with a
+        -- previous version, so there is a change to summarise.
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY v.CLIENT_ID, v.SOURCE_ID, v.PAGE_URL, v.TEXT_HASH
+                                   ORDER BY IFF(v.PREV_TEXT IS NULL, 1, 0), v.VALID_FROM DESC) = 1
     ),
     todo AS (   -- clients take turns, as for reviews
         SELECT * FROM missing
