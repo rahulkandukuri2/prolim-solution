@@ -16,6 +16,18 @@ from ci_scraper.errors import ResponseTooLarge, RobotsDisallowed, SiteRefused
 
 log = logging.getLogger(__name__)
 
+MAX_RETRY_AFTER = 120      # seconds
+
+
+class _Retry(Retry):
+    """Waits as long as a site's Retry-After header asks, up to MAX_RETRY_AFTER: one site asking
+    for hours must not hold up every other source. If it still refuses, the source fails and the
+    next run tries again."""
+
+    def get_retry_after(self, response) -> float | None:
+        wait = super().get_retry_after(response)
+        return None if wait is None else min(wait, MAX_RETRY_AFTER)
+
 
 class HttpClient:
     # Shared across instances so two sources hitting the same host stay throttled; the time
@@ -53,7 +65,7 @@ class HttpClient:
         session = requests.Session()
         session.headers.update(self.headers)
         if retry:
-            adapter = HTTPAdapter(max_retries=Retry(
+            adapter = HTTPAdapter(max_retries=_Retry(
                 total=self.retries,
                 backoff_factor=1.5,
                 status_forcelist=(429, 500, 502, 503, 504),

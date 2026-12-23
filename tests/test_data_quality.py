@@ -107,6 +107,22 @@ def test_throttle_spaces_requests_to_a_host_across_threads(monkeypatch):
     assert len(gaps) == 4 and min(gaps) >= 0.09     # one request per 0.1 s, never two at once
 
 
+def test_a_long_retry_after_does_not_stall_the_run(monkeypatch):
+    from urllib3 import HTTPResponse
+    from urllib3.util import retry as urllib3_retry
+
+    slept = []
+    monkeypatch.setattr(urllib3_retry.time, "sleep", slept.append)
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0)
+    retry = http.session.get_adapter("https://x.example").max_retries
+    for header in ("86400", "5"):
+        response = HTTPResponse(status=429, headers={"Retry-After": header})
+        retry = retry.increment("GET", "https://x.example/", response=response)   # as between two attempts
+        retry.sleep(response)
+    assert slept == [120, 5]
+    http.close()
+
+
 # ---- news ------------------------------------------------------------------------------
 
 def test_articles_are_read_in_parallel(monkeypatch):
