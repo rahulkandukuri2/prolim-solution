@@ -276,6 +276,8 @@ with tab_market:
     pos_all = data["position"]
     if pos_all.empty:
         st.info("No market metrics yet. Apply `sql/05_mart.sql` (`ci-scraper sf-setup`) and run `sf-enrich`.")
+    elif not pos_all["competitor"].isin(picked_ids).any():
+        st.info("Pick at least one competitor with market metrics to see this tab.")
     else:
         pos = position_with_deltas(pos_all[pos_all["competitor"].isin(picked_ids)])
         pos["name"] = pos["competitor"].map(name_of)
@@ -428,10 +430,11 @@ with tab_market:
 
         sw = data["swot"]
         st.subheader("SWOT by competitor")
-        if sw.empty:
-            st.info("No AI SWOTs yet. Run `ci-scraper sf-enrich`.")
-        else:
+        if not sw.empty:
             sw = sw[sw["competitor"].isin(picked_ids)]
+        if sw.empty:
+            st.info("No AI SWOTs yet for the selected competitors. Run `ci-scraper sf-enrich`.")
+        else:
             ordered = sorted(sw.itertuples(), key=lambda r: ORDER.index(name_of(r.competitor)))
             pick = st.selectbox("Competitor", [name_of(r.competitor) for r in ordered], key="swot_pick")
             row = next(r for r in ordered if name_of(r.competitor) == pick)

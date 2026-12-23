@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.11" }   # oldest supported (requires-python), as in Snowflake
+          # Oldest supported (requires-python), as in Snowflake; also runs the dashboard's own tests.
+          - { os: ubuntu-latest, python: "3.11", extras: "--extra dashboard" }
           - { os: ubuntu-latest, python: "3.14" }
           - { os: windows-latest, python: "3.14" }  # the scheduled runs are on Windows
     steps:
@@ -26,6 +27,6 @@ jobs:
           enable-cache: true
       # Exactly the versions in uv.lock; --locked fails if pyproject.toml changed without `uv lock`.
       # trends brings pandas, which the Trends and dashboard-logic tests use.
-      - run: uv sync --locked --python ${{ matrix.python }} --extra dev --extra trends
+      - run: uv sync --locked --python ${{ matrix.python }} --extra dev --extra trends ${{ matrix.extras }}
       - run: uv run --no-sync ruff check src tests apps
       - run: uv run --no-sync pytest -q
