@@ -172,6 +172,14 @@ def _block(host: str, why: str) -> None:
         _blocked[host] = datetime.now(timezone.utc).date().isoformat()
 
 
+def _refusing_host(host: str, url: str | None) -> str:
+    """The site to block when a link to ``host`` ended in a refusal at ``url``: a site that only
+    redirected us to the one refusing is not blocked. MSN is asked through its API's address."""
+    final = urlsplit(url or "").netloc.lower()
+    same = final.removeprefix("www.") == host.removeprefix("www.")
+    return host if not final or same or _is_msn(host) else final
+
+
 def fetch_article(http, url: str | None) -> Article:
     """The article's text and date. Never raises: a news item without its text is still useful."""
     if not url or not url.startswith(("http://", "https://")):
@@ -185,8 +193,8 @@ def fetch_article(http, url: str | None) -> Article:
     article = Article()
     try:
         article = _msn_article(http, url) if _is_msn(host) else _page_article(http, url)
-    except SiteRefused:
-        _block(host, "robots.txt answered 401/403")
+    except SiteRefused as e:
+        _block(_refusing_host(host, e.url), "robots.txt answered 401/403")
     except RobotsDisallowed:
         pass
     except _Refused:
@@ -194,7 +202,7 @@ def fetch_article(http, url: str | None) -> Article:
     except requests.HTTPError as e:
         status = e.response.status_code if e.response is not None else None
         if status in (401, 403):
-            _block(host, f"HTTP {status}")
+            _block(_refusing_host(host, e.response.url), f"HTTP {status}")
         elif status == 429:
             with _lock:
                 _bad_hosts.add(host)

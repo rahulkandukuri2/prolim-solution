@@ -84,6 +84,62 @@ def test_unreadable_robots_txt_skips_the_site_without_blocking_it(monkeypatch):
     assert "flaky.example" not in news.blocked_hosts()     # asked again next run, not for 30 days
 
 
+# ---- redirects -------------------------------------------------------------------------
+
+def _site(monkeypatch, http, pages, robots):
+    """Answer http's requests from {url: redirect target | status | body}; returns the urls asked for."""
+    monkeypatch.setattr(HttpClient, "_robots_cache", dict(robots))
+    asked = []
+
+    def get(url, **_):
+        asked.append(url)
+        answer, resp = pages[url], requests.Response()
+        resp.url, resp.status_code, resp._content, resp._content_consumed = url, 200, b"", True
+        if isinstance(answer, int):
+            resp.status_code = answer
+        elif isinstance(answer, bytes):
+            resp._content = answer
+        else:
+            resp.status_code, resp.headers["Location"] = 302, answer
+        return resp
+
+    for session in (http.session, http._once):
+        monkeypatch.setattr(session, "get", get)
+    return asked
+
+
+def test_redirects_are_followed_and_checked_against_robots_txt(monkeypatch):
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0)
+    closed = Protego.parse("User-agent: *\nDisallow: /private\n")
+    asked = _site(monkeypatch, http, {
+        "https://a.example/old": "/new",                              # relative address
+        "https://a.example/new": "https://b.example/page",
+        "https://b.example/page": b"the page",
+        "https://a.example/secret": "https://b.example/private/x",
+        "https://a.example/loop": "/loop",
+    }, {"https://a.example": True, "https://b.example": closed})
+
+    assert http.get("https://a.example/old").content == b"the page"
+    with pytest.raises(RobotsDisallowed, match="b.example/private/x"):
+        http.get("https://a.example/secret")
+    assert "https://b.example/private/x" not in asked
+    with pytest.raises(requests.TooManyRedirects):
+        http.get("https://a.example/loop")
+
+
+def test_a_refusal_after_a_redirect_blocks_the_site_that_refused(monkeypatch):
+    http = HttpClient("ci-scraper/0.1", rate_limit_seconds=0)
+    _site(monkeypatch, http, {
+        "https://links.example/1": "https://hidden.example/story",    # robots.txt answers 401/403
+        "https://links.example/2": "https://no.example/story", "https://no.example/story": 403,
+        "https://own.example/3": "https://www.own.example/3", "https://www.own.example/3": 403,
+    }, {"https://links.example": True, "https://hidden.example": False, "https://no.example": True,
+        "https://own.example": True, "https://www.own.example": True})
+    for url in ("https://links.example/1", "https://links.example/2", "https://own.example/3"):
+        assert news.fetch_article(http, url).text is None
+    assert set(news.blocked_hosts()) == {"hidden.example", "no.example", "own.example"}
+
+
 # ---- rate limit across threads ---------------------------------------------------------
 
 def test_throttle_spaces_requests_to_a_host_across_threads(monkeypatch):
@@ -447,6 +503,8 @@ def test_runner_reports_empty_and_disallowed_sources(tmp_path):
 
 class _Streamed:
     """A streamed response whose body never ends."""
+
+    is_redirect = False
 
     def __init__(self):
         self.read = 0

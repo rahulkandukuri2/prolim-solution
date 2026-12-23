@@ -25,3 +25,7 @@ class RobotsDisallowed(ScraperError):
 
 class SiteRefused(RobotsDisallowed):
     """The site will not even show us robots.txt (HTTP 401/403): it refuses automated access."""
+
+    def __init__(self, message: str, url: str | None = None):
+        super().__init__(message)
+        self.url = url      # the address asked for, which a redirect may have led to
